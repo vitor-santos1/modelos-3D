@@ -39,6 +39,7 @@ h1 { margin: 0; font: 700 24px/1.15 var(--display); text-wrap: balance; }
 dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; font-size: 13.5px; }
 dt { color: var(--muted); } dd { margin: 0; font-weight: 500; min-width: 0; }
 .link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 14px var(--body); background: var(--accent); color: var(--accent-ink); text-decoration: none; padding: 12px 16px; border-radius: 999px; }
+.link.alt { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
 .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .note { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin: 0; border-top: 1px solid var(--line); padding-top: 10px; }
 @media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); padding-top: 12px; } .side { position: static; order: -1; } h1 { font-size: 21px; } .area { font-size: 30px; } .hero img { max-height: 60vh; } }
@@ -66,7 +67,8 @@ dt { color: var(--muted); } dd { margin: 0; font-weight: 500; min-width: 0; }
       <dt>Ambientes</dt><dd>Sala de jantar e estar, cozinha e copa, lavanderia, multiuso</dd>
       <dt>Varandas</dt><dd>Varanda da sala com churrasqueira e varanda do dormitório 3</dd>
     </dl>
-    <a class="link" id="model" href="modelo/">Abrir o modelo 3D interativo</a>
+    <a class="link" id="tour" href="visita/">Fazer a visita virtual</a>
+    <a class="link alt" id="model" href="modelo/">Abrir o modelo 3D interativo</a>
     <p class="note">Imagens geradas por computador a partir da planta de 132,50 m², com os móveis nas posições do desenho. Cores e acabamentos baseados nas imagens do empreendimento. Medidas aproximadas.</p>
   </aside>
 </main>
