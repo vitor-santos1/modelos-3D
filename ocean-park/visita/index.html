@@ -43,6 +43,9 @@ body { margin: 0; background: #0e1113; color: var(--ink); font-family: var(--bod
 .brand small { display: block; font: 500 11px var(--body); color: var(--muted); letter-spacing: .04em; }
 .help { left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); font: 500 11.5px/1.6 var(--body); color: var(--muted); padding: 7px 12px; border-radius: 10px; background: var(--glass); border: 1px solid var(--glass-line); }
 .help b { color: var(--ink); font-weight: 600; }
+.qual { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 64px); left: max(14px, env(safe-area-inset-left, 0px)); font: 600 12px var(--body); color: var(--ink); background: var(--glass); border: 1px solid var(--glass-line); border-radius: 999px; padding: 7px 12px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.qual:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toast { left: 50%; top: calc(env(safe-area-inset-top, 0px) + 16px); transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--glass); border: 1px solid var(--glass-line); font: 500 12.5px var(--body); }
 .cross { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 0 4px rgba(0,0,0,.6); }
 
 .gate {
@@ -80,6 +83,8 @@ body { margin: 0; background: #0e1113; color: var(--ink); font-family: var(--bod
 <div class="hud brand">Ocean Park<small>Apartamento padrão · 132,50 m²</small></div>
 <div class="hud mini" id="mini"><div class="cap"><span>Planta</span><span>toque para ir</span></div><canvas id="map" width="400" height="412"></canvas></div>
 <div class="hud room" id="room">Sala de Jantar</div>
+<button class="qual" id="qual" type="button">Qualidade: Média</button>
+<div class="hud toast" id="toast" hidden></div>
 <div class="hud help" id="help"><b>W A S D</b> andar · <b>Shift</b> correr · <b>mouse</b> olhar · <b>Esc</b> soltar o mouse</div>
 <div class="hud cross" id="cross" hidden></div>
 <div class="stick" id="stick" hidden><i id="knob"></i></div>
@@ -187,7 +192,7 @@ const FURN = [
 ];
 const FACE = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 };
 const LIGHTS = [ // luzes internas [x, y, intensidade]
-  [452,507,9],[470,700,7],[515,250,7],[1060,840,6],[1065,640,5],[875,650,4],[700,715,4],[990,420,4]
+  [452,507,9],[470,700,7],[515,250,7],[1060,840,6]
 ];
 
 /* =========================================================================
@@ -367,7 +372,7 @@ function buildMaterials() {
   MAT.base = std('base', { color: 0xf3f1ec, roughness: 0.35 });
   MAT.frame = std('frame', { color: 0xf0efeb, roughness: 0.3, metalness: 0.2 });
   MAT.sill = texMat('sill', TX.counterStone, { bumpScale: 0.2 });
-  MAT.glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.01, ior: 1.5, envMapIntensity: 1.2, specularIntensity: 1 });
+  MAT.glass = new THREE.MeshPhysicalMaterial({ color: 0xeaf4f4, metalness: 0, roughness: 0.03, transmission: 0, transparent: true, opacity: 0.16, ior: 1.5, envMapIntensity: 1.6, specularIntensity: 1, depthWrite: false });
   MAT.veneer = texMat('veneer', TX.veneer, { bumpScale: 0.3 });
   MAT.veneerDark = texMat('veneerDark', TX.veneerDark, { bumpScale: 0.3 });
   MAT.lacquer = std('lacquer', { color: 0xf1eee7, roughness: 0.28 });
@@ -401,7 +406,7 @@ function fab(color, rep) {
 const GC = {};
 function rboxGeo(w, h, d, r, seg) {
   r = Math.max(0.0005, Math.min(r, w / 2 - 0.0005, h / 2 - 0.0005, d / 2 - 0.0005));
-  seg = seg || 3;
+  seg = Math.min(seg || 2, 2);
   const k = [w, h, d, r, seg].map((n) => n.toFixed(4)).join('|');
   return GC[k] || (GC[k] = new RoundedBoxGeometry(w, h, d, seg, r));
 }
@@ -412,11 +417,11 @@ function rb(parent, w, h, d, r, mat, x, y, z, opt) { // y = base
   m.castShadow = !(opt && opt.noShadow); m.receiveShadow = true; parent.add(m); return m;
 }
 function cyl(parent, rt, rbm, h, mat, x, y, z, seg, open) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rbm, h, seg || 24, 1, !!open), mat);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rbm, h, Math.min(seg || 16, 20), 1, !!open), mat);
   m.position.set(x, y + h / 2, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
 }
 function tube(parent, pts, r, mat) {
-  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 24, r, 8), mat);
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 12, r, 6), mat);
   m.castShadow = true; parent.add(m); return m;
 }
 function worldUV(geo, scale, rot) { // projeção por caixa (texel em metros)
@@ -672,7 +677,6 @@ F.nightstand = (g, o) => {
   if (o.lamp) {
     cyl(g, 0.07, 0.08, 0.04, MAT.potCeramic, 0, 0.52, 0, 24); cyl(g, 0.012, 0.012, 0.24, MAT.chrome, 0, 0.56, 0, 10);
     cyl(g, 0.1, 0.14, 0.2, MAT.lampGlow, 0, 0.74, 0, 32, true);
-    const L = new THREE.PointLight(0xffc887, 0.9, 3.2, 2); L.position.set(0, 0.82, 0); g.add(L);
   }
   return [0.46, 0.4];
 };
@@ -813,7 +817,7 @@ function plantFoliage(parent, x, y, z, s, kind) {
     for (let f = 0; f < fronds; f++) {
       const yaw = f / fronds * Math.PI * 2 + rnd() * 0.4, rise = 0.55 + rnd() * 0.5, len = s * (0.42 + rnd() * 0.16);
       const pts = []; for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push(new THREE.Vector3(x + Math.sin(yaw) * t * len, y + 0.05 + Math.sin(t * Math.PI * 0.8) * rise * len * 0.7 - t * t * 0.3 * len, z + Math.cos(yaw) * t * len)); }
-      const curve = new THREE.CatmullRomCurve3(pts); const st = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.008, 5), stemMat); parent.add(st);
+      const curve = new THREE.CatmullRomCurve3(pts); const st = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.008, 4), stemMat); parent.add(st);
       for (let i = 0; i < leaflets; i++) {
         const t = 0.15 + 0.85 * i / leaflets, p = curve.getPoint(t), tan = curve.getTangent(t); if (t > 0.97) continue;
         for (const side of [-1, 1]) {
@@ -894,17 +898,17 @@ function buildFurniture() {
    LUZ, CÉU E CIDADE
    ========================================================================= */
 function buildLighting() {
-  const sun = new THREE.DirectionalLight(0xffdcae, 3.4);
+  const sun = new THREE.DirectionalLight(0xffdcae, 3.4); sunLight = sun;
   const dir = new THREE.Vector3(-0.55, 0.55, 0.62).normalize();
   sun.position.copy(dir).multiplyScalar(25); sun.target.position.set(0, 0, 0);
-  sun.castShadow = true; sun.shadow.mapSize.set(isTouch ? 1024 : 4096, isTouch ? 1024 : 4096);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   const c = sun.shadow.camera; c.left = -10; c.right = 10; c.top = 10; c.bottom = -10; c.near = 5; c.far = 60;
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x8a7a66, 0.22));
   for (const [px, py, it] of LIGHTS) { const [x, z] = W(px, py), L = new THREE.PointLight(0xffd29a, it * 0.6, 8, 2); L.position.set(x, CEIL - 0.25, z); scene.add(L); }
   // céu HDR (brilha nas janelas e alimenta o bloom)
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: { sunDir: { value: dir } },
     vertexShader: 'varying vec3 vW; void main(){ vW = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `varying vec3 vW; uniform vec3 sunDir;
@@ -921,9 +925,9 @@ function buildLighting() {
   const geos = [], tg = [], tmp = new THREE.Object3D();
   for (let i = 0; i < 340; i++) {
     const a = rnd() * Math.PI * 2, r = 60 + rnd() * 300, x = Math.cos(a) * r, z = Math.sin(a) * r, h = (r < 120 ? 6 + rnd() * 22 : 10 + rnd() * 60), w = 8 + rnd() * 16, d = 8 + rnd() * 16;
-    const g = new THREE.BoxGeometry(w, h, d); tmp.position.set(x, -42 + h / 2, z); tmp.rotation.set(0, rnd() * 1.2, 0); tmp.updateMatrix(); g.applyMatrix4(tmp.matrix); geos.push(g);
+    const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); tmp.position.set(x, -42 + h / 2, z); tmp.rotation.set(0, rnd() * 1.2, 0); tmp.updateMatrix(); g.applyMatrix4(tmp.matrix); geos.push(g);
   }
-  for (let i = 0; i < 260; i++) { const a = rnd() * Math.PI * 2, r = 30 + rnd() * 260, g = new THREE.IcosahedronGeometry(2 + rnd() * 3, 1); g.translate(Math.cos(a) * r, -40, Math.sin(a) * r); tg.push(g); }
+  for (let i = 0; i < 260; i++) { const a = rnd() * Math.PI * 2, r = 30 + rnd() * 260, g = new THREE.IcosahedronGeometry(2 + rnd() * 3, 0); g.deleteAttribute('uv'); g.translate(Math.cos(a) * r, -40, Math.sin(a) * r); tg.push(g); }
   const city = new THREE.Mesh(mergeGeometries(geos), std('city', { color: 0xd8d4cc, roughness: 0.9 })); scene.add(city);
   const trees = new THREE.Mesh(mergeGeometries(tg), std('trees', { color: 0x4c7a3c, roughness: 1 })); scene.add(trees);
   scene.fog = new THREE.Fog(0xcfdbe4, 160, 600);
@@ -933,22 +937,26 @@ function buildLighting() {
 /* =========================================================================
    PÓS-PROCESSAMENTO
    ========================================================================= */
-let composer, bloom;
+let composer = null, bloom = null;
 function buildPost() {
-  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: isTouch ? 0 : 4 }));
+  if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); composer.passes.forEach((p) => p.dispose && p.dispose()); composer = null; }
+  const c = Q[quality];
+  if (!c.post) return;
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: c.msaa }));
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.addPass(new RenderPass(scene, camera));
-  if (!isTouch) { // sombra de contato nos cantos e sob os móveis
+  if (c.ao) { // sombra de contato nos cantos e sob os móveis
     const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
     ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 1.0;
-    ao.updateGtaoMaterial({ radius: 0.4, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 16, distanceFallOff: 1 });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: 16 });
-    composer.addPass(ao); window.__ao = ao;
+    ao.updateGtaoMaterial({ radius: 0.4, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 12, distanceFallOff: 1 });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 12 });
+    composer.addPass(ao);
   }
-  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.16, 0.45, 1.7);
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.16, 0.45, 1.7);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 }
+function draw() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
 /* =========================================================================
    CONTROLES EM PRIMEIRA PESSOA (inércia + colisão)
@@ -1086,40 +1094,97 @@ if (isTouch) { $('keys').innerHTML = '<kbd>Círculo</kbd><span>arraste para anda
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); if (composer) { composer.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth, innerHeight); }
+  renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight); dirty = true;
 });
 
 /* =========================================================================
    INICIALIZAÇÃO EM ETAPAS (mantém a tela respondendo)
    ========================================================================= */
+function mergeStatic() {
+  scene.updateMatrixWorld(true);
+  const groups = new Map(), victims = [];
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.isShaderMaterial || o.userData.keep) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(o.matrixWorld); g.clearGroups();
+    const key = o.material.uuid + (o.castShadow ? 's' : 'n');
+    if (!groups.has(key)) groups.set(key, { mat: o.material, cast: o.castShadow, order: o.renderOrder, list: [] });
+    groups.get(key).list.push(g); victims.push(o);
+  });
+  for (const o of victims) o.parent.remove(o);
+  for (const { mat, cast, order, list } of groups.values()) {
+    const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = cast; m.receiveShadow = !mat.transparent; m.renderOrder = order; m.matrixAutoUpdate = false; scene.add(m);
+    list.forEach((g) => g.dispose());
+  }
+}
+
+/* =========================================================================
+   QUALIDADE: leve / média / alta (ajuste automático pelo desempenho)
+   ========================================================================= */
+const Q = {
+  leve:  { label: 'Leve',  ratio: 0.8, shadow: 1024, post: false, ao: false, msaa: 0 },
+  media: { label: 'Média', ratio: 1.0, shadow: 2048, post: true,  ao: false, msaa: 0 },
+  alta:  { label: 'Alta',  ratio: 1.5, shadow: 4096, post: true,  ao: true,  msaa: 4 }
+};
+const ORDER = ['leve', 'media', 'alta'];
+let quality = isTouch ? 'leve' : 'media', sunLight = null, dirty = true;
+function setQuality(q) {
+  quality = q; const c = Q[q];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, c.ratio));
+  if (sunLight) { sunLight.shadow.mapSize.set(c.shadow, c.shadow); if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; } }
+  renderer.shadowMap.needsUpdate = true;
+  buildPost();
+  $('qual').textContent = 'Qualidade: ' + c.label;
+  dirty = true;
+}
+window.__setQuality = setQuality;
+
 const steps = [
   ['Gerando texturas de madeira, mármore e reboco…', buildTextures],
   ['Preparando materiais…', buildMaterials],
   ['Levantando paredes, portas e janelas…', buildArchitecture],
   ['Mobiliando os cômodos…', buildFurniture],
   ['Acendendo as luzes…', buildLighting],
-  ['Ajustando a imagem…', () => { buildPost(); drawMapBase(); }]
+  ['Otimizando a cena…', mergeStatic],
+  ['Ajustando a imagem…', () => { renderer.shadowMap.autoUpdate = false; setQuality(quality); drawMapBase(); }]
 ];
+let toastT = 0; function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3500); }
+$('qual').addEventListener('click', (e) => { e.stopPropagation(); const i = (ORDER.indexOf(quality) + 1) % ORDER.length; setQuality(ORDER[i]); toast('Qualidade: ' + Q[quality].label + (quality === 'alta' ? ' (mais bonita, exige placa de vídeo boa)' : '')); });
 const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 (async () => {
   for (const [msg, fn] of steps) { status(msg); await tick(); fn(); }
-  update(0); composer.render(); // compila os shaders antes de liberar o botão
+  update(0); draw(); // compila os shaders antes de liberar o botão
   status(''); goBtn.disabled = false; goBtn.textContent = 'Entrar no apartamento';
   window.__ready = true;
   const clock = new THREE.Clock();
-  let shownRoom = '';
+  let shownRoom = '', last = '', slow = 0, fast = 0, frames = 0;
   const loop = () => {
-    const dt = Math.min(clock.getDelta(), 0.05);
-    update(dt);
-    const room = currentRoom();
-    if (room.name && room.name !== shownRoom) { shownRoom = room.name; $('room').textContent = room.name; }
-    drawMap(room);
-    composer.render();
+    const dt = Math.min(clock.getDelta(), 0.1);
+    update(Math.min(dt, 0.05));
+    const sig = [camera.position.x, camera.position.y, camera.position.z, player.yaw, player.pitch].map((n) => n.toFixed(4)).join();
+    if (sig !== last || dirty) {
+      last = sig; dirty = false;
+      const room = currentRoom();
+      if (room.name && room.name !== shownRoom) { shownRoom = room.name; $('room').textContent = room.name; }
+      drawMap(room); draw();
+      if (started && gate.hidden) { // mede o desempenho enquanto o visitante anda
+        frames++;
+        if (dt > 1 / 28) slow++; else if (dt < 1 / 58) fast++;
+        if (frames >= 90) {
+          const i = ORDER.indexOf(quality);
+          if (slow > 45 && i > 0) { setQuality(ORDER[i - 1]); toast('Qualidade ajustada para ' + Q[quality].label + ' para ficar mais fluido'); }
+          frames = slow = fast = 0;
+        }
+      }
+    }
     if (!window.__pause) requestAnimationFrame(loop);
   };
-  window.__frame = () => { update(0); const room = currentRoom(); if (room.name) $('room').textContent = room.name; drawMap(room); composer.render(); };
+  window.__frame = () => { update(0); const room = currentRoom(); if (room.name) $('room').textContent = room.name; drawMap(room); draw(); };
   loop();
 })().catch((e) => { status('Não foi possível carregar o 3D neste aparelho: ' + e.message); console.error(e); });
-window.__dbg = { player, camera, look, setPos: (px, py, yaw, pitch) => { const [x, z] = W(px, py); player.x = x; player.z = z; if (yaw != null) player.yaw = yaw; if (pitch != null) player.pitch = pitch; } };
+window.__dbg = { info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries }), timed: () => { renderer.info.autoReset = false; renderer.info.reset(); const gl = renderer.getContext(), px = new Uint8Array(4); const t = performance.now(); window.__frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const ms = performance.now() - t; const i = { ms: Math.round(ms), calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; renderer.info.autoReset = true; return i; }, player, camera, look, setPos: (px, py, yaw, pitch) => { const [x, z] = W(px, py); player.x = x; player.z = z; if (yaw != null) player.yaw = yaw; if (pitch != null) player.pitch = pitch; } };
 </script>
 </body></html>
